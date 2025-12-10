@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+// Use the browser build of axios to avoid bundling Node core modules
+// Use native fetch instead of axios to avoid Node core polyfill issues
 import './App.css';
 
 function App() {
@@ -16,9 +17,26 @@ const disasterCategories = {
 };
 
 useEffect(() => {
-    axios.get('http://localhost:5000/reports').then(res => setReports(res.data));
-    axios.get('http://localhost:5000/alerts').then(res => setAlerts(res.data));
-    axios.get('http://localhost:5000/resources').then(res => setResources(res.data));
+    const fetchData = async () => {
+    try {
+        const [reportsRes, alertsRes, resourcesRes] = await Promise.all([
+        fetch('http://localhost:5000/reports'),
+        fetch('http://localhost:5000/alerts'),
+        fetch('http://localhost:5000/resources'),
+        ]);
+        const [reportsData, alertsData, resourcesData] = await Promise.all([
+        reportsRes.json(),
+        alertsRes.json(),
+        resourcesRes.json(),
+        ]);
+        setReports(reportsData);
+        setAlerts(alertsData);
+        setResources(resourcesData);
+    } catch (error) {
+        console.error('Error fetching initial data:', error);
+    }
+    };
+    fetchData();
 }, []);
 
 const handleReportSubmit = async (e) => {
@@ -31,8 +49,13 @@ const handleReportSubmit = async (e) => {
     description: formData.get('description'),
     };
     try {
-    const res = await axios.post('http://localhost:5000/reports', newReport);
-    setReports([...reports, res.data]);
+    const res = await fetch('http://localhost:5000/reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newReport),
+    });
+    const created = await res.json();
+    setReports([...reports, created]);
     e.target.reset();
     } catch (error) {
     console.error('Error submitting report:', error);
@@ -41,7 +64,7 @@ const handleReportSubmit = async (e) => {
 
 const dismissAlert = async (id) => {
     try {
-    await axios.put(`http://localhost:5000/alerts/${id}/dismiss`);
+    await fetch(`http://localhost:5000/alerts/${id}/dismiss`, { method: 'PUT' });
     setAlerts(alerts.filter(alert => alert.id !== id));
     } catch (error) {
     console.error('Error dismissing alert:', error);
@@ -49,13 +72,13 @@ const dismissAlert = async (id) => {
 };
 
 const markAllClear = async (id) => {
-    try {
-    await axios.put(`http://localhost:5000/alerts/${id}/all-clear`);
-    setAlerts(alerts.map(alert => alert.id === id ? { ...alert, type: 'All-Clear' } : alert));
-      console.log(`All-clear notification sent for alert ${id}`); // Simulate notification
-    } catch (error) {
-    console.error('Error marking all-clear:', error);
-    }
+        try {
+        await fetch(`http://localhost:5000/alerts/${id}/all-clear`, { method: 'PUT' });
+        setAlerts(alerts.map(alert => alert.id === id ? { ...alert, type: 'All-Clear' } : alert));
+            console.log(`All-clear notification sent for alert ${id}`); // Simulate notification
+        } catch (error) {
+        console.error('Error marking all-clear:', error);
+        }
 };
 
 const simulateNotification = (type, message) => {
